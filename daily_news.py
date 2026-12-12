@@ -13,6 +13,7 @@ import json
 import re
 import os
 import sys
+import html
 import threading
 from datetime import datetime, timezone, timedelta
 
@@ -225,6 +226,35 @@ def fetch_world_news():
     return unique[:20]
 
 # ============== AI 生成摘要 ==============
+def generate_summary_fallback(yiwu_news, world_headlines):
+    """AI 不可用（密钥失效/欠费/限流）时的本地兜底摘要。
+
+    只用已抓到的真实素材拼装，不编造新闻；保证每天都有内容，
+    避免整条流水线因第三方 API 401/429 中断导致新闻页断更。
+    """
+    def clean(t):
+        t = re.sub(r'^【[^】]*】', '', t).strip()
+        t = t.replace('——', '：')
+        return html.escape(t)
+
+    world = [clean(h) for h in world_headlines if h.strip()]
+    world = [h for h in world if len(h) >= 6][:8]
+    yiwu = [clean(n['title']) for n in yiwu_news if n.get('title', '').strip()]
+    yiwu = [h for h in yiwu if len(h) >= 4][:8]
+
+    parts = ['<p><strong>🌍 世界要闻</strong></p>']
+    if world:
+        parts.append('<p>' + '；'.join(world) + '。</p>')
+    else:
+        parts.append('<p>（今日暂未获取到国内国际要闻素材）</p>')
+    parts.append('<p><strong>🏛️ 义乌本地</strong></p>')
+    if yiwu:
+        parts.append('<p>' + '；'.join(yiwu) + '。</p>')
+    else:
+        parts.append('<p>（今日暂未获取到义乌本地新闻素材）</p>')
+    return '\n'.join(parts)
+
+
 def generate_summary(yiwu_news, world_headlines):
     """调用 SiliconFlow AI 生成每日新闻摘要"""
     today = datetime.now(BEIJING_TZ).strftime('%Y年%m月%d日')
@@ -309,7 +339,9 @@ def main():
         print(f'  预览: {summary[:120]}...')
     except Exception as e:
         print(f'  AI 生成失败: {e}')
-        return 1
+        print('  启用本地兜底摘要（基于今日抓取的真实标题，不依赖第三方 API）')
+        summary = generate_summary_fallback(yiwu_all, world_headlines)
+        print(f'  兜底摘要生成成功 ({len(summary)} 字符)')
 
     # 3. 更新 news.json
     print('\n[4/4] 更新 news.json...')
