@@ -2,7 +2,7 @@ name: Daily News Summary
 
 on:
   schedule:
-    - cron: "0 13 * * *"  # 13:00 UTC = 21:00 北京时间
+    - cron: "7 13 * * *"  # 13:07 UTC = 21:07 北京时间
   workflow_dispatch:
 
 permissions:
